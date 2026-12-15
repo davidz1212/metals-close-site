@@ -392,14 +392,17 @@ def load_local_cme_notices(report_date: str) -> dict | None:
             continue
         if not text or "COMEX 5000 SILVER" not in text.upper():
             continue
-        sec_m = re.search(
-            r"COMEX\s+5000\s+SILVER\s+FUTURES(.*?)(?=EXCHANGE:|CONTRACT:|COMEX\s+\d+|NYMEX\s+|MICRO\s+SILVER|\Z)",
-            text,
-            re.I | re.S,
+        # CME 跨页报表可能在前一页末尾印一次空表头、下一页再印一次标题+数据行，需遍历所有匹配段
+        sec_matches = list(
+            re.finditer(
+                r"COMEX\s+5000\s+SILVER\s+FUTURES(.*?)(?=EXCHANGE:|CONTRACT:|COMEX\s+\d+|NYMEX\s+|MICRO\s+SILVER|\Z)",
+                text,
+                re.I | re.S,
+            )
         )
-        if not sec_m:
+        if not sec_matches:
             continue
-        sec = sec_m.group(1)
+        sec = "\n".join(m.group(1) for m in sec_matches)
 
         # 1) 优先匹配 DLV635-T（MTD 按日表：MM/DD/YYYY   DAILY   CUMULATIVE）
         mtd_rows = re.findall(r"(\d{2}/\d{2}/\d{4})\s+([\d,]+)\s+([\d,]+)", sec)
@@ -537,13 +540,80 @@ def q(vals: list[float], p: float) -> float:
     return round(s[lo] + (s[hi] - s[lo]) * (k - lo), 2)
 
 
+def _refresh_cme_only(report_date: str) -> int:
+    """快速局部刷新：直接从数据库读取已有报告，仅解析 data/cme/*.pdf 更新交割字段并写回，不请求任何外网。"""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from backend import db  # noqa: E402
+
+    db.init_db()
+    target = db.default_report_date() if report_date.strip().lower() == "auto" else report_date.strip()
+    if not target:
+        print("ERROR: 数据库中暂无报告")
+        return 1
+    rep = db.get_report(target)
+    if not rep or not isinstance(rep.get("snapshot"), dict):
+        print(f"SKIP: 数据库中暂无 {target} 的报告，跳过 --cme-only")
+        return 0
+    cme_notices = load_local_cme_notices(target)
+    if not cme_notices or cme_notices.get("mtd_oz") is None:
+        print(f"SKIP: {target} 在 data/cme/ 中未匹配到新的交割通知数据")
+        return 0
+
+    payload = dict(rep["snapshot"])
+    fields = dict(payload.get("fields") or {})
+    fields["comex.notices_total"] = {
+        "value": round(cme_notices["mtd_oz"] / 1e6, 2),
+        "display": _fmt_oz(cme_notices["mtd_oz"]),
+        "unit": "Moz",
+        "source": f"CME 交割通知报表（{cme_notices['file']}）",
+        "as_of": cme_notices["as_of"],
+        "quality": "real",
+    }
+    if cme_notices.get("daily_oz") is not None:
+        fields["comex.latest_report"] = {
+            "value": cme_notices["daily_oz"],
+            "display": _fmt_oz(cme_notices["daily_oz"]),
+            "unit": "oz",
+            "source": f"CME 交割通知报表（{cme_notices['file']}）",
+            "as_of": cme_notices["as_of"],
+            "quality": "real",
+        }
+    stress_f = fields.get("quality.stress_score")
+    if isinstance(stress_f, dict) and stress_f.get("display"):
+        old_txt = str(stress_f["display"])
+        base_part = re.split(r"[；。]", old_txt)[0]
+        fields["quality.stress_score"] = {
+            **stress_f,
+            "display": f"{base_part}；CME 交割通知截至 {cme_notices['as_of']}（当月累计 {_fmt_oz(cme_notices['mtd_oz'])}）。",
+            "quality": "real-derived",
+        }
+    payload["fields"] = fields
+    db.upsert_report(
+        target,
+        payload,
+        heatmap=rep.get("heatmap"),
+        ratio_history=rep.get("ratio_history"),
+        curves=rep.get("curves"),
+        verification=rep.get("verification"),
+    )
+    print(
+        f"CME-ONLY UPDATE {target}: MTD={_fmt_oz(cme_notices['mtd_oz'])} "
+        f"daily={_fmt_oz(cme_notices['daily_oz'])} as_of={cme_notices['as_of']}"
+    )
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", default="auto", help="报告日 YYYY-MM-DD，或 auto 自动取最新已收盘交易日")
     ap.add_argument("--source-dir", default=str(SEED))
     ap.add_argument("--refresh-cache", action="store_true", help="强制刷新本地 CSV 缓存")
+    ap.add_argument("--cme-only", action="store_true", help="仅解析 data/cme/*.pdf 局部刷新库中交割字段，不请求外网")
     ap.add_argument("--ingest", action="store_true", help="生成快照后立即写入 SQLite 数据库")
     args = ap.parse_args()
+    if args.cme_only:
+        return _refresh_cme_only(args.date)
     seed = Path(args.source_dir)
     seed.mkdir(parents=True, exist_ok=True)
 
@@ -864,6 +934,10 @@ def main() -> int:
         "vault.sge": (
             {"value": round(sge_vault["total_moz"], 2), "display": f"{sge_vault['total_moz']:.2f}", "unit": "Moz", "source": SRC_SGE_V, "as_of": sge_vault["as_of"], "quality": "real"}
             if sge_vault else {"display": "暂缺", "unit": "Moz", "source": na[0], "quality": na[2]}
+        ),
+        "vault.sge_chg": (
+            {"display": f"{sge_vault['chg_moz']:+.2f}w", "unit": "Moz", "source": SRC_SGE_V, "as_of": sge_vault["as_of"], "direction": direction(sge_vault["chg_moz"]), "quality": "real-derived"}
+            if sge_vault and sge_vault.get("chg_moz") is not None else {"display": "–", "unit": "Moz", "source": na[0], "quality": na[2]}
         ),
         "vault.lbma": (
             {"value": lbma_cur, "display": f"{lbma_cur:.2f}", "unit": "Moz", "source": "LBMA London Vault Holdings（月度）", "as_of": lbma_asof, "quality": "real"}

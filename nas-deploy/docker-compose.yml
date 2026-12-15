@@ -19,6 +19,6 @@ services:
       - TZ=Asia/Shanghai
       # 内网测试：免登录/免订阅直接查看；后续上线订阅时改成 0 即可恢复登录与订阅墙
       - MC_PUBLIC_ACCESS=1
-      # 容器内后台每日定时自动采集并入库（北京时间 07:30 与 17:30）
+      # 容器内后台每日定时自动采集并入库（ET:18:30 自动随美东夏/冬令时切换 + 北京时间 17:30 补采境内数据）
       - MC_AUTO_UPDATE=1
-      - MC_AUTO_UPDATE_TIMES=07:30,17:30
+      - MC_AUTO_UPDATE_TIMES=ET:18:30,17:30

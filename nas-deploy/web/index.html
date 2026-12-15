@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Metals Close · 金银数据采集与可视化图表</title>
-<link rel="stylesheet" href="/static/styles.css?v=20261124a">
+<link rel="stylesheet" href="/static/styles.css?v=20261215">
 </head>
 <body>
 <header class="site-header">
@@ -17,22 +17,24 @@
     <a class="nav-btn" href="#pricing" data-i18n="nav_price">订阅方案</a>
     <button class="nav-btn primary" id="nav-login" type="button" data-i18n="nav_login">订阅邮箱登录</button>
     <button class="nav-btn" id="nav-logout" type="button" data-i18n="nav_logout" hidden>退出登录</button>
+    <button class="nav-btn" id="nav-feishu" type="button" data-i18n="nav_feishu" hidden>飞书推送</button>
     <button class="nav-btn lang-btn" id="nav-lang" type="button" data-i18n="nav_lang">EN</button>
   </div>
 </header>
 
 <main class="wrap">
   <section class="query-card">
-    <div>
+    <div class="query-head-info">
       <h2 data-i18n="query_title">数据查询</h2>
-      <p data-i18n="query_hint">默认展示最近一个已收盘交易日；可选择日期回看历史归档</p>
+      <p data-i18n="query_hint">默认展示最近一个已收盘数据日；可一键切换或按日期回看历史归档</p>
     </div>
     <form class="query-form" id="query-form">
-      <label for="query-date" data-i18n="query_label">报告日期</label>
-      <input type="date" id="query-date">
-      <button type="submit" id="query-btn" data-i18n="query_btn">查询数据</button>
-      <button type="button" class="ghost" id="query-latest" data-i18n="query_latest">最近收盘日</button>
+      <button type="button" class="step-btn" id="query-prev" title="上一交易日" aria-label="Previous date">‹</button>
+      <select id="query-date" aria-label="Report date"></select>
+      <button type="button" class="step-btn" id="query-next" title="下一交易日" aria-label="Next date">›</button>
+      <button type="button" class="ghost" id="query-latest" data-i18n="query_latest">最新</button>
     </form>
+    <div class="query-pills" id="query-pills" hidden></div>
     <div class="query-status" id="query-status">—</div>
   </section>
 
@@ -115,8 +117,72 @@
   </div>
 </div>
 
-<script src="/static/i18n.js?v=20261124a"></script>
-<script src="/static/share.js?v=20261124a"></script>
-<script src="/static/app.js?v=20261124a"></script>
+<div class="modal-backdrop" id="feishu-modal">
+  <div class="modal feishu-modal" role="dialog" aria-modal="true">
+    <h3 data-i18n="feishu_modal_title">飞书每日图片推送设置</h3>
+    <p data-i18n="feishu_modal_desc">保存后立即生效并持久化到 data/feishu_settings.json，无需重启容器。密钥留空则保持原有配置不变。</p>
+    <div class="check-row">
+      <label class="check-item"><input type="checkbox" id="fs-enabled"><span data-i18n="feishu_enabled">启用每日定时推送</span></label>
+      <label class="check-item"><input type="checkbox" id="fs-dedup"><span data-i18n="feishu_dedup">同一报告日不重复推</span></label>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="fs-times" data-i18n="feishu_times">推送时间（支持 ET:HH:MM 自动夏/冬令时或北京 HH:MM）</label>
+        <input type="text" id="fs-times" placeholder="ET:18:40">
+        <div class="field-hint" id="fs-times-hint"></div>
+      </div>
+      <div class="field">
+        <label for="fs-lang" data-i18n="feishu_lang">长图语言</label>
+        <select id="fs-lang">
+          <option value="zh">中文 (zh)</option>
+          <option value="en">English (en)</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="fs-app-id">FEISHU_APP_ID <span class="field-req" data-i18n="feishu_req_upload">（上传图片必填，需 im:resource 权限）</span></label>
+      <input type="text" id="fs-app-id" autocomplete="off" placeholder="cli_xxxxxxxxxxxxxxxx">
+    </div>
+    <div class="field">
+      <label for="fs-app-secret">FEISHU_APP_SECRET</label>
+      <input type="password" id="fs-app-secret" autocomplete="new-password" placeholder="输入新的 App Secret">
+      <div class="field-hint" id="fs-app-secret-hint"></div>
+    </div>
+    <div class="field">
+      <label for="fs-webhook-url">FEISHU_WEBHOOK_URL <span class="field-req" data-i18n="feishu_opt_webhook">（群自定义机器人，与下方 Receive ID 二选一）</span></label>
+      <input type="password" id="fs-webhook-url" autocomplete="off" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+      <div class="field-hint" id="fs-webhook-url-hint"></div>
+    </div>
+    <div class="field">
+      <label for="fs-webhook-secret">FEISHU_WEBHOOK_SECRET <span class="field-req" data-i18n="feishu_opt_sign">（可选，仅机器人开启签名校验时填写）</span></label>
+      <input type="password" id="fs-webhook-secret" autocomplete="new-password" placeholder="可选签名密钥">
+      <div class="field-hint" id="fs-webhook-secret-hint"></div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="fs-receive-id">FEISHU_RECEIVE_ID <span class="field-req" data-i18n="feishu_opt_bot">（可选，应用直发）</span></label>
+        <input type="text" id="fs-receive-id" autocomplete="off" placeholder="oc_xxx / ou_xxx">
+      </div>
+      <div class="field">
+        <label for="fs-receive-type">RECEIVE_ID_TYPE</label>
+        <select id="fs-receive-type">
+          <option value="chat_id">chat_id (群)</option>
+          <option value="open_id">open_id (个人)</option>
+          <option value="user_id">user_id</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-msg" id="feishu-msg"></div>
+    <div class="modal-actions">
+      <button type="button" id="feishu-cancel" data-i18n="login_cancel">取消</button>
+      <button type="button" id="feishu-test" data-i18n="feishu_test_btn">立即测试推送</button>
+      <button class="primary" type="button" id="feishu-save" data-i18n="feishu_save_btn">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/i18n.js?v=20261215"></script>
+<script src="/static/share.js?v=20261215"></script>
+<script src="/static/app.js?v=20261215"></script>
 </body>
 </html>

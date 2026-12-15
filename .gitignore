@@ -3,11 +3,14 @@
 **/.env
 data/.dev_secret
 data/.subscriber_seeded
+data/.feishu_last_pushed.json
+data/feishu_settings.json
 
 # 数据库与运行日志
 *.db
 *.db-*
 data/auto_update.log
+data/feishu_push.log
 data/cache/*.csv
 data/cme/*.pdf
 

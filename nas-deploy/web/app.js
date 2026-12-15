@@ -11,7 +11,7 @@
     data: null,
     dates: [],
     defaultDate: null,
-    window: '10y',
+    window: '1y',
     plan: null,
     paddleConfigured: false,
     shareDataUrl: null
@@ -153,6 +153,16 @@
       return map[w] || w;
     }
     return w.charAt(0) + w.slice(1).toLowerCase();
+  }
+  function formatUpdatedBJ(data) {
+    var raw = (data && data.snapshot && data.snapshot.generated_at) || (data && data.updated_at) || '';
+    if (!raw) return '';
+    var d = new Date(raw);
+    if (isNaN(d.getTime())) return String(raw).slice(0, 16).replace('T', ' ');
+    var bj = new Date(d.getTime() + 8 * 3600 * 1000);
+    function p2(n) { return n < 10 ? '0' + n : String(n); }
+    return bj.getUTCFullYear() + '-' + p2(bj.getUTCMonth() + 1) + '-' + p2(bj.getUTCDate()) + ' ' +
+      p2(bj.getUTCHours()) + ':' + p2(bj.getUTCMinutes());
   }
 
   /* ---------- SVG 折线与交互追踪 ---------- */
@@ -392,10 +402,19 @@
       return '<button type="button" data-window="' + w + '"' + (w === state.window ? ' class="active"' : '') + '>' + esc(t('heat_' + w)) + '</button>';
     }).join('');
 
+    var updatedBj = formatUpdatedBJ(data);
+    var mainDateHtml = state.lang === 'zh'
+      ? esc(formatDateLine(data.report_date)) + '（' + esc(weekdayText()) + '）<span>·</span>' + esc(t('date_suffix'))
+      : esc(formatDateLine(data.report_date)) + ' (' + esc(weekdayText()) + ')<span>·</span>' + esc(t('date_suffix'));
+    var metaLineText = updatedBj
+      ? t('meta_line', { rdate: data.report_date, updated: updatedBj })
+      : t('meta_line_no_upd', { rdate: data.report_date });
+
     var html = '<div class="sheet" id="sheet">';
     html += '<header><div class="brandrow"><div class="brand"><span class="brandbar"></span><span>' + esc(t('brand_sub')) + '</span></div></div>' +
       '<h1 class="sheet-title">' + (state.lang === 'zh' ? '\u8d35\u91d1\u5c5e\u6536\u76d8\u65e5\u62a5' : 'Precious Metals Close') + '</h1>' +
-      '<div class="dateline">' + esc(weekdayText()) + ' <span>/</span> ' + esc(formatDateLine(data.report_date)) + '</div>' +
+      '<div class="dateline">' + mainDateHtml + '</div>' +
+      '<div class="datemeta">' + esc(metaLineText) + '</div>' +
       '<p class="headline" id="headline" data-generated="rule">' + esc(headline) + '</p><div class="rule"></div></header>';
 
     html += '<section class="grid3">';
@@ -465,17 +484,19 @@
       [['vault.comex_registered','vault_comex_reg','vault.comex_registered_chg','vault.comex_registered_d30'],
        ['vault.comex_eligible','vault_comex_eligible','vault.comex_eligible_chg','vault.comex_eligible_d30'],
        ['vault.shfe','vault_shfe','vault.shfe_chg',null],
-       ['vault.sge','vault_sge',null,null],
+       ['vault.sge','vault_sge','vault.sge_chg',null],
        ['vault.lbma','vault_lbma',null,'vault.lbma_d30']]
         .map(function (r) { return '<tr><td class="name">' + esc(t(r[1])) + '</td><td class="num">' + esc(disp(r[0])) + '</td><td class="num ' + (r[2] ? dirCls(r[2]) : '') + '">' + (r[2] ? esc(disp(r[2])) : '\u2013') + '</td><td class="num ' + (r[3] ? dirCls(r[3]) : '') + '">' + (r[3] ? esc(disp(r[3])) : '\u2013') + '</td></tr>'; }).join('') +
       '</tbody></table><div class="subnote">' + esc(vaultNoteText) + '</div></div>';
 
+    var cmeAsof = field('comex.latest_report').as_of || field('comex.notices_total').as_of;
+    var latestLab = cmeAsof ? t('latest_report_asof', { asof: cmeAsof }) : t('latest_report');
     html += '<div class="card"><div class="ptitle">' + esc(t('comex_title')) + '</div><div class="comexwrap">' +
       '<div class="col"><div class="comex-big gold">' + esc(disp('comex.oi_to_registered')) + '</div><div class="mlab">' + esc(t('oi_to_reg')) + '</div></div>' +
       '<div class="col"><div class="comex-big light">' + esc(disp('comex.registered_to_oi')) + '</div><div class="mlab">' + esc(t('reg_to_oi')) + '</div></div></div>' +
       '<div class="hr" style="margin-top:14px"></div><div class="comexwrap">' +
       '<div class="col"><div class="sn">' + esc(disp('comex.notices_total')) + '</div><div class="sl">' + esc(t('notices_total', { m: monthDisp })) + '</div></div>' +
-      '<div class="col"><div class="sn">' + esc(disp('comex.latest_report')) + '</div><div class="sl">' + esc(t('latest_report')) + '</div></div></div>' +
+      '<div class="col"><div class="sn">' + esc(disp('comex.latest_report')) + '</div><div class="sl">' + esc(latestLab) + '</div></div></div>' +
       '<div class="subnote">' + esc(disp('quality.stress_score').replace(/<br\s*\/?>/g, ' ')) + '</div></div></section>';
 
     html += curvePanelHtml('vault', 'curve_vault_title', 'curve_vault_sub', 'curve_vault_foot', '#D4AF37', 'grad-vault');
@@ -494,7 +515,11 @@
       ? '<div class="credit-line">' + esc(t('footer_credit')) + ' <a href="https://metalcharts.org" target="_blank" rel="noopener noreferrer">MetalCharts.org</a></div>'
       : '';
     var shareTag = state.publicAccess ? t('share_tag_preview') : t('share_tag_sub');
-    html += '<footer class="sources"><strong>' + esc(t('footer_sources')) + '</strong> \u2014 ' + esc(t(sourcesKey)) + '<br>' +
+    var updNoteText = updatedBj
+      ? t('footer_update_note', { rdate: data.report_date, updated: updatedBj })
+      : t('footer_update_note_no_upd', { rdate: data.report_date });
+    html += '<footer class="sources"><strong>' + esc(t('footer_update_label')) + '</strong> \u2014 ' + esc(updNoteText) + '<br>' +
+      '<strong>' + esc(t('footer_sources')) + '</strong> \u2014 ' + esc(t(sourcesKey)) + '<br>' +
       '<strong>' + esc(t('footer_status')) + '</strong> \u2014 ' + esc(t(statusKey)) + '<br>' +
       '<strong>' + esc(t('footer_caliber')) + '</strong> \u2014 ' + esc(t('footer_caliber_text')) + '<br>' +
       esc(t('footer_disclaimer')) + creditLine + '</footer>' +
@@ -522,6 +547,7 @@
               headline: headline,
               weekdayText: weekdayText(),
               dateText: formatDateLine(state.data.report_date),
+              updatedText: formatUpdatedBJ(state.data),
               noticesLabel: t('notices_total', { m: monthDisp }),
               ratioQuarter: ratioLookback('ratio.quarter_ago', 90),
               ratioHalfYear: ratioLookback('ratio.half_year_ago', 180),
@@ -592,6 +618,8 @@
     document.getElementById('lock-panel').hidden = authed || state.publicAccess;
     document.getElementById('nav-login').hidden = authed || state.publicAccess;
     document.getElementById('nav-logout').hidden = !authed || state.publicAccess;
+    var navFeishu = document.getElementById('nav-feishu');
+    if (navFeishu) navFeishu.hidden = !(authed || state.publicAccess);
     var navPrice = document.querySelector('a.nav-btn[href="#pricing"]');
     if (navPrice) navPrice.hidden = state.publicAccess;
     document.getElementById('sheet-host').hidden = !authed;
@@ -619,19 +647,68 @@
   function openModal(id) { document.getElementById(id).classList.add('open'); }
   function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+  function weekdayShort(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T00:00:00Z');
+    var idx = d.getUTCDay();
+    return state.lang === 'zh'
+      ? ['\u5468\u65e5', '\u5468\u4e00', '\u5468\u4e8c', '\u5468\u4e09', '\u5468\u56db', '\u5468\u4e94', '\u5468\u516d'][idx]
+      : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][idx];
+  }
+
+  function syncDateControls(activeDate) {
+    var sel = document.getElementById('query-date');
+    var prevBtn = document.getElementById('query-prev');
+    var nextBtn = document.getElementById('query-next');
+    var pillsHost = document.getElementById('query-pills');
+    var dates = state.dates || [];
+    var cur = activeDate || (state.data && state.data.report_date) || state.defaultDate || (dates[0] || '');
+
+    if (sel) {
+      if (dates.length) {
+        sel.innerHTML = dates.map(function (d) {
+          return '<option value="' + esc(d) + '">' + esc(d + ' ' + weekdayShort(d)) + '</option>';
+        }).join('');
+        sel.value = dates.indexOf(cur) >= 0 ? cur : dates[0];
+        sel.disabled = false;
+      } else if (cur) {
+        sel.innerHTML = '<option value="' + esc(cur) + '">' + esc(cur) + '</option>';
+        sel.value = cur;
+        sel.disabled = true;
+      }
+    }
+
+    var curIdx = dates.indexOf(cur);
+    if (prevBtn) prevBtn.disabled = !dates.length || curIdx < 0 || curIdx >= dates.length - 1;
+    if (nextBtn) nextBtn.disabled = !dates.length || curIdx <= 0;
+
+    if (pillsHost) {
+      if (!dates.length) {
+        pillsHost.hidden = true;
+      } else {
+        pillsHost.hidden = false;
+        var recent = dates.slice(0, 7);
+        pillsHost.innerHTML = recent.map(function (d) {
+          var cls = 'query-pill' + (d === cur ? ' active' : '');
+          return '<button type="button" class="' + cls + '" data-date="' + esc(d) + '">' + esc(d.slice(5)) + ' ' + esc(weekdayShort(d)) + '</button>';
+        }).join('');
+      }
+    }
+  }
+
   function loadReport(date) {
     if (!state.authed) { openModal('login-modal'); return; }
-    var btn = document.getElementById('query-btn');
-    btn.disabled = true; btn.textContent = t('query_loading');
+    var sel = document.getElementById('query-date');
+    if (sel) sel.disabled = true;
     return api('/api/reports/' + encodeURIComponent(date)).then(function (data) {
       state.data = data;
-      document.getElementById('query-date').value = date;
+      syncDateControls(date);
       renderReport();
       updateStatus();
     }).catch(function (err) {
       window.alert(errorText(err.code));
     }).then(function () {
-      btn.disabled = false; btn.textContent = t('query_btn');
+      if (sel && state.dates.length) sel.disabled = false;
     });
   }
 
@@ -640,6 +717,7 @@
     try { localStorage.setItem('mc_lang', lang); } catch (e) { /* ignore */ }
     applyStaticI18n();
     if (state.plan) document.getElementById('plan-price').textContent = (lang === 'en' ? state.plan_en.price : state.plan.price);
+    syncDateControls();
     if (state.authed) renderReport();
     updateStatus();
   }
@@ -661,9 +739,10 @@
         if (navPrice) navPrice.hidden = true;
         document.getElementById('nav-login').hidden = true;
         document.getElementById('nav-logout').hidden = true;
+        var nf = document.getElementById('nav-feishu');
+        if (nf) nf.hidden = false;
       }
-      var input = document.getElementById('query-date');
-      if (s.default_date) { input.value = s.default_date; input.max = s.default_date; }
+      syncDateControls(s.default_date);
       document.getElementById('plan-price').textContent = (state.lang === 'en' ? s.plan_en.price : s.plan.price);
       if (!s.paddle_configured) {
         document.getElementById('btn-subscribe').textContent = t('subscribe_pending');
@@ -684,9 +763,7 @@
       if (!r) return;
       state.dates = r.dates || [];
       state.defaultDate = r.default || state.defaultDate;
-      var input = document.getElementById('query-date');
-      input.value = state.defaultDate;
-      if (state.dates.length) { input.min = state.dates[state.dates.length - 1]; input.max = state.dates[0]; }
+      syncDateControls(state.defaultDate);
       updateStatus();
       return loadReport(state.defaultDate);
     }).catch(function () { setAuthed(false); });
@@ -694,8 +771,26 @@
     document.getElementById('query-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var date = document.getElementById('query-date').value;
-      if (!date) return;
-      loadReport(date);
+      if (date) loadReport(date);
+    });
+    document.getElementById('query-date').addEventListener('change', function () {
+      if (this.value) loadReport(this.value);
+    });
+    document.getElementById('query-prev').addEventListener('click', function () {
+      var cur = (state.data && state.data.report_date) || document.getElementById('query-date').value;
+      var idx = state.dates.indexOf(cur);
+      if (idx >= 0 && idx < state.dates.length - 1) loadReport(state.dates[idx + 1]);
+    });
+    document.getElementById('query-next').addEventListener('click', function () {
+      var cur = (state.data && state.data.report_date) || document.getElementById('query-date').value;
+      var idx = state.dates.indexOf(cur);
+      if (idx > 0) loadReport(state.dates[idx - 1]);
+    });
+    document.getElementById('query-pills').addEventListener('click', function (e) {
+      var btn = e.target.closest && e.target.closest('.query-pill');
+      if (!btn) return;
+      var d = btn.getAttribute('data-date');
+      if (d) loadReport(d);
     });
     document.getElementById('query-latest').addEventListener('click', function () {
       if (state.defaultDate) loadReport(state.defaultDate);
@@ -745,6 +840,106 @@
       }).catch(function (err) { window.alert(errorText(err.code)); });
     });
 
+    function fillFeishuForm(s) {
+      document.getElementById('fs-enabled').checked = !!s.enabled;
+      document.getElementById('fs-dedup').checked = s.dedup !== false;
+      document.getElementById('fs-times').value = s.times || 'ET:18:40';
+      document.getElementById('fs-lang').value = s.lang === 'en' ? 'en' : 'zh';
+      var tHint = document.getElementById('fs-times-hint');
+      if (tHint && s.schedule_info) {
+        var si = s.schedule_info;
+        var au = s.auto_update_info || {};
+        var auTimes = (au.slots || []).map(function (x) { return x.beijing_time; }).join(', ') || '–';
+        var fsTimes = (si.slots || []).map(function (x) { return x.beijing_time; }).join(', ') || '–';
+        tHint.textContent = t('feishu_dst_hint', {
+          tz: si.us_tz || 'ET',
+          season: t(si.us_dst ? 'feishu_dst_summer' : 'feishu_dst_winter'),
+          au: auTimes,
+          fs: fsTimes
+        });
+      }
+      document.getElementById('fs-app-id').value = s.app_id || '';
+      document.getElementById('fs-app-secret').value = '';
+      document.getElementById('fs-webhook-url').value = '';
+      document.getElementById('fs-webhook-secret').value = '';
+      document.getElementById('fs-receive-id').value = s.receive_id || '';
+      document.getElementById('fs-receive-type').value = s.receive_id_type || 'chat_id';
+      document.getElementById('fs-app-secret-hint').textContent = s.has_app_secret
+        ? t('feishu_configured_hint', { m: s.app_secret_masked || '****' })
+        : t('feishu_not_set');
+      document.getElementById('fs-webhook-url-hint').textContent = s.has_webhook_url
+        ? t('feishu_configured_hint', { m: s.webhook_url_masked || '****' })
+        : t('feishu_not_set');
+      document.getElementById('fs-webhook-secret-hint').textContent = s.has_webhook_secret
+        ? t('feishu_configured_hint', { m: '****' })
+        : t('feishu_not_set');
+    }
+
+    var navFeishuBtn = document.getElementById('nav-feishu');
+    if (navFeishuBtn) {
+      navFeishuBtn.addEventListener('click', function () {
+        setMsg('feishu-msg', '');
+        openModal('feishu-modal');
+        api('/api/settings/feishu').then(fillFeishuForm).catch(function (err) {
+          setMsg('feishu-msg', errorText(err.code), 'error');
+        });
+      });
+    }
+    var feishuCancel = document.getElementById('feishu-cancel');
+    if (feishuCancel) {
+      feishuCancel.addEventListener('click', function () { closeModal('feishu-modal'); });
+    }
+    var feishuSave = document.getElementById('feishu-save');
+    if (feishuSave) {
+      feishuSave.addEventListener('click', function () {
+        var btn = this;
+        btn.disabled = true;
+        btn.textContent = t('feishu_saving');
+        setMsg('feishu-msg', '');
+        var payload = {
+          enabled: document.getElementById('fs-enabled').checked,
+          dedup: document.getElementById('fs-dedup').checked,
+          times: document.getElementById('fs-times').value.trim(),
+          lang: document.getElementById('fs-lang').value,
+          app_id: document.getElementById('fs-app-id').value.trim(),
+          app_secret: document.getElementById('fs-app-secret').value.trim(),
+          webhook_url: document.getElementById('fs-webhook-url').value.trim(),
+          webhook_secret: document.getElementById('fs-webhook-secret').value.trim(),
+          receive_id: document.getElementById('fs-receive-id').value.trim(),
+          receive_id_type: document.getElementById('fs-receive-type').value
+        };
+        api('/api/settings/feishu', { method: 'PUT', body: payload })
+          .then(function (r) {
+            if (r.settings) fillFeishuForm(r.settings);
+            setMsg('feishu-msg', t('feishu_saved'), 'ok');
+          })
+          .catch(function (err) { setMsg('feishu-msg', errorText(err.code), 'error'); })
+          .then(function () {
+            btn.disabled = false;
+            btn.textContent = t('feishu_save_btn');
+          });
+      });
+    }
+    var feishuTest = document.getElementById('feishu-test');
+    if (feishuTest) {
+      feishuTest.addEventListener('click', function () {
+        var btn = this;
+        btn.disabled = true;
+        btn.textContent = t('feishu_testing');
+        setMsg('feishu-msg', '');
+        api('/api/settings/feishu/test', { method: 'POST' })
+          .then(function (r) {
+            if (r.ok) setMsg('feishu-msg', t('feishu_test_ok') + (r.detail || 'OK'), 'ok');
+            else setMsg('feishu-msg', r.detail || errorText('unknown'), 'error');
+          })
+          .catch(function (err) { setMsg('feishu-msg', errorText(err.code), 'error'); })
+          .then(function () {
+            btn.disabled = false;
+            btn.textContent = t('feishu_test_btn');
+          });
+      });
+    }
+
     document.getElementById('btn-send-code').addEventListener('click', function () {
       var email = document.getElementById('login-email').value.trim();
       if (!email) { setMsg('login-msg', errorText('invalid_email'), 'error'); return; }
@@ -771,9 +966,7 @@
         setAuthed(true);
         return api('/api/reports/dates').then(function (r) {
           state.dates = r.dates || []; state.defaultDate = r.default || state.defaultDate;
-          var input = document.getElementById('query-date');
-          input.value = state.defaultDate;
-          if (state.dates.length) { input.min = state.dates[state.dates.length - 1]; input.max = state.dates[0]; }
+          syncDateControls(state.defaultDate);
           return loadReport(state.defaultDate);
         });
       }).catch(function (err) { setMsg('login-msg', errorText(err.code), 'error'); })

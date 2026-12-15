@@ -190,7 +190,7 @@
   function renderPoster(data, opts) {
     opts = opts || {};
     var lang = opts.lang === 'en' ? 'en' : 'zh';
-    var winKey = opts.window || '10y';
+    var winKey = opts.window || '1y';
     var headline = opts.headline || '';
     var t = opts.t || function (k) { return k; };
     var disp = opts.disp || function (k) {
@@ -237,8 +237,21 @@
 
     ctx.font = '600 12px ' + FONT_SANS;
     ctx.fillStyle = C.gold;
-    ctx.fillText((opts.weekdayText || '') + '  /  ' + (opts.dateText || data.report_date || ''), PAD, y);
-    y += 24;
+    var rdate = data.report_date || '';
+    var mainDateLine = lang === 'zh'
+      ? (opts.dateText || rdate) + '（' + (opts.weekdayText || '') + '）  ·  ' + t('date_suffix')
+      : (opts.dateText || rdate) + ' (' + (opts.weekdayText || '') + ')  ·  ' + t('date_suffix');
+    ctx.fillText(mainDateLine, PAD, y);
+    y += 18;
+
+    ctx.font = '400 10.5px ' + FONT_SANS;
+    ctx.fillStyle = C.muted;
+    var updatedBj = opts.updatedText || '';
+    var metaLine = updatedBj
+      ? t('meta_line', { rdate: rdate, updated: updatedBj })
+      : t('meta_line_no_upd', { rdate: rdate });
+    ctx.fillText(metaLine, PAD, y);
+    y += 22;
 
     y = drawWrapped(ctx, headline, PAD, y, IW, 22, C.sub, '400 14px ' + FONT_SANS);
     y += 6;
@@ -478,7 +491,7 @@
       ['vault_comex_reg', 'vault.comex_registered', 'vault.comex_registered_chg', 'vault.comex_registered_d30'],
       ['vault_comex_eligible', 'vault.comex_eligible', 'vault.comex_eligible_chg', 'vault.comex_eligible_d30'],
       ['vault_shfe', 'vault.shfe', 'vault.shfe_chg', null],
-      ['vault_sge', 'vault.sge', null, null],
+      ['vault_sge', 'vault.sge', 'vault.sge_chg', null],
       ['vault_lbma', 'vault.lbma', null, 'vault.lbma_d30']
     ];
     vRows.forEach(function (r, idx) {
@@ -532,7 +545,9 @@
     ctx.font = '400 10px ' + FONT_SANS;
     ctx.fillStyle = C.faint;
     ctx.fillText(opts.noticesLabel || '', cx2 + 16, y + 148);
-    ctx.fillText(t('latest_report'), cx2 + g2w2 / 2 + 6, y + 148);
+    var cmeAsof = field('comex.latest_report').as_of || field('comex.notices_total').as_of;
+    var latestLab = cmeAsof ? t('latest_report_asof', { asof: cmeAsof }) : t('latest_report');
+    ctx.fillText(latestLab, cx2 + g2w2 / 2 + 6, y + 148);
 
     drawWrapped(
       ctx,
@@ -624,6 +639,12 @@
     ctx.stroke();
     y += 18;
 
+    var updNoteBody = updatedBj
+      ? t('footer_update_note', { rdate: rdate, updated: updatedBj })
+      : t('footer_update_note_no_upd', { rdate: rdate });
+    var updSep = lang === 'zh' ? '：' : ': ';
+    y = drawWrapped(ctx, t('footer_update_label') + updSep + updNoteBody, PAD, y, IW, 15, C.muted, '400 10px ' + FONT_SANS);
+    y += 4;
     var srcText = t(isReal ? 'footer_sources_real' : 'footer_sources_text');
     y = drawWrapped(ctx, t('footer_sources') + '：' + srcText, PAD, y, IW, 15, C.faint, '400 10px ' + FONT_SANS);
     y += 4;

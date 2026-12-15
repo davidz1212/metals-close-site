@@ -16,15 +16,23 @@ button,input,select{font-family:inherit}
 .nav-btn.primary{background:#3A2F14;border-color:#8A7330;color:#E8C860;font-weight:600}
 .lang-btn{min-width:42px;text-align:center}
 .wrap{max-width:920px;margin:0 auto;padding:22px 22px 60px}
-.query-card{background:linear-gradient(140deg,#1B1C20,#15161A);border:1px solid #2E2F35;border-radius:12px;padding:18px 22px;margin-bottom:18px;display:grid;grid-template-columns:1fr auto;gap:16px 24px;align-items:end}
+.query-card{background:linear-gradient(140deg,#1B1C20,#15161A);border:1px solid #2E2F35;border-radius:12px;padding:18px 22px;margin-bottom:18px;display:grid;grid-template-columns:1fr auto;gap:14px 20px;align-items:center;overflow:hidden}
+.query-head-info{min-width:0}
 .query-card h2{margin:0 0 5px;font-size:15px;color:#E8C860;font-weight:600}
 .query-card p{margin:0;font-size:12px;color:#8E9098}
-.query-form{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-.query-form label{font-size:11px;color:#9EA0A6}
-.query-form input[type=date]{background:#0F1013;border:1px solid #3A3B42;color:#E3E4E8;border-radius:6px;padding:8px 10px;font-size:13px;color-scheme:dark}
-.query-form button{background:#3A2F14;border:1px solid #8A7330;color:#E8C860;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer}
-.query-form button.ghost{background:transparent;border-color:#3A3B42;color:#B7B8BD;font-weight:400}
-.query-form button:hover{filter:brightness(1.18)}
+.query-form{display:flex;gap:7px;align-items:center;min-width:0;max-width:100%}
+.query-form select{background:#0F1013;border:1px solid #3A3B42;color:#E3E4E8;border-radius:6px;padding:8px 10px;font-size:13px;min-width:168px;max-width:100%;color-scheme:dark;cursor:pointer}
+.query-form select:focus{outline:none;border-color:#8A7330}
+.query-form button{background:#3A2F14;border:1px solid #8A7330;color:#E8C860;border-radius:6px;padding:8px 13px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.query-form button.step-btn{background:#121317;border:1px solid #3A3B42;color:#CFD0D5;padding:7px 11px;font-size:15px;line-height:1;font-weight:500}
+.query-form button.step-btn:disabled{opacity:.35;cursor:not-allowed}
+.query-form button.ghost{background:transparent;border-color:#3A3B42;color:#B7B8BD;font-weight:500}
+.query-form button:not(:disabled):hover{filter:brightness(1.18)}
+.query-pills{grid-column:1/-1;display:flex;gap:7px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.query-pills::-webkit-scrollbar{display:none}
+.query-pill{background:#121317;border:1px solid #2F3139;color:#A5A7AE;border-radius:999px;padding:4px 11px;font-size:11.5px;cursor:pointer;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums;transition:border-color .15s,color .15s,background .15s}
+.query-pill:hover{border-color:#6B5722;color:#E9E9EC}
+.query-pill.active{background:#3A2F14;border-color:#8A7330;color:#E8C860;font-weight:600}
 .query-status{grid-column:1/-1;font-size:11px;color:#8E9098;border-top:1px solid #26272C;padding-top:10px}
 .query-status.lock{color:#D9B84A}
 
@@ -53,8 +61,9 @@ button,input,select{font-family:inherit}
 .brandrow{display:flex;align-items:flex-start;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px;color:var(--gold);font-size:12px;font-weight:600;letter-spacing:1.5px;padding-top:2px}
 h1.sheet-title{font-family:"Songti SC","SimSun","Noto Serif CJK SC",Georgia,serif;font-weight:400;font-size:40px;letter-spacing:2px;margin:9px 0 9px;line-height:1.15}
-.dateline{color:var(--gold);font-size:12px;letter-spacing:1.6px;font-weight:600}
+.dateline{color:var(--gold);font-size:12px;letter-spacing:1.2px;font-weight:600}
 .dateline span{color:#7A6526;margin:0 8px}
+.datemeta{font-size:11px;color:var(--muted);margin:5px 0 0;line-height:1.5}
 .headline{font-size:14px;color:#C9CAD0;margin:8px 0 15px;line-height:1.5}
 .rule{border-top:1px solid var(--gold-dim);margin-bottom:14px}
 .grid3{display:grid;grid-template-columns:1.08fr 1.08fr .92fr;gap:12px;margin-bottom:12px}
@@ -167,8 +176,15 @@ td.name{color:#B7B8BD}
 .modal p{font-size:12px;color:#9A9CA3;line-height:1.7;margin:0 0 18px}
 .field{margin-bottom:13px}
 .field label{display:block;font-size:11px;color:#9EA0A6;margin-bottom:6px}
-.field input{width:100%;background:#0F1013;border:1px solid #3A3B42;color:#E3E4E8;border-radius:6px;padding:10px 11px;font-size:13px}
-.field input:focus{outline:none;border-color:#8A7330}
+.field input,.field select{width:100%;background:#0F1013;border:1px solid #3A3B42;color:#E3E4E8;border-radius:6px;padding:10px 11px;font-size:13px}
+.field input:focus,.field select:focus{outline:none;border-color:#8A7330}
+.feishu-modal{max-width:520px;max-height:90vh;overflow-y:auto}
+.field-row{display:grid;grid-template-columns:1.3fr 1fr;gap:10px}
+.check-row{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:14px;padding:10px 12px;background:#111216;border:1px solid #2A2B30;border-radius:6px}
+.check-item{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#D8D9DE;cursor:pointer}
+.check-item input{width:auto;margin:0;accent-color:#D4AF37}
+.field-req{color:#7C7E85;font-weight:400}
+.field-hint{font-size:10.5px;color:#8E9098;margin-top:4px;min-height:14px}
 .modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:16px}
 .modal-actions button{background:transparent;border:1px solid #3A3B42;color:#C7C8CD;border-radius:6px;padding:9px 14px;font-size:12px;cursor:pointer}
 .modal-msg{font-size:11.5px;line-height:1.6;margin-top:12px;color:#D9B84A;min-height:18px}
@@ -214,11 +230,11 @@ td.name{color:#B7B8BD}
   .header-inner{padding:10px 12px;gap:8px;flex-wrap:nowrap}
   .nav-btn{padding:6px 9px;font-size:11px}
   .wrap{padding:14px 10px 36px}
-  .query-card{padding:14px;margin-bottom:14px}
-  .query-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .query-form label{grid-column:1/-1}
-  .query-form input[type=date]{grid-column:1/-1;width:100%;font-size:13px}
-  .query-form button{width:100%}
+  .query-card{padding:14px;margin-bottom:14px;gap:10px}
+  .query-form{display:grid;grid-template-columns:36px minmax(0,1fr) 36px auto;gap:6px;width:100%}
+  .query-form select{min-width:0;width:100%;font-size:12.5px;padding:8px 6px}
+  .query-form button{padding:8px 10px;font-size:11.5px}
+  .query-form button.step-btn{padding:7px 0;text-align:center}
   .hero h1{font-size:26px}
   .hero p{font-size:12.5px;line-height:1.75}
   .plan{padding:16px;flex-direction:column;align-items:stretch;gap:14px}
