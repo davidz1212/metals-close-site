@@ -71,20 +71,35 @@ def _run_auto_update(slot_label: str, target_date: str = "auto", cme_only: bool 
     else:
         cmd.append("--ingest")
     log_path = config.DATA_DIR / "auto_update.log"
-    ts = dt.datetime.now(_TZ8).isoformat(timespec="seconds")
-    log.info("auto_update[%s date=%s] starting ...", slot_label, target_date)
-    try:
-        proc = subprocess.run(cmd, cwd=str(config.BASE_DIR), capture_output=True, text=True, timeout=180)
-        entry = f"\n=== {ts} [{slot_label} date={target_date}] exit={proc.returncode} ===\n{proc.stdout}{proc.stderr}"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("a", encoding="utf-8") as fh:
-            fh.write(entry)
-        if proc.returncode == 0:
-            log.info("auto_update[%s date=%s] finished OK", slot_label, target_date)
-        else:
-            log.warning("auto_update[%s date=%s] exited with code %s", slot_label, target_date, proc.returncode)
-    except Exception as exc:
-        log.error("auto_update[%s date=%s] failed: %s", slot_label, target_date, exc)
+    max_attempts = 1 if cme_only else 3
+    retry_delay = 90
+    for attempt in range(1, max_attempts + 1):
+        ts = dt.datetime.now(_TZ8).isoformat(timespec="seconds")
+        attempt_tag = f" attempt={attempt}/{max_attempts}" if max_attempts > 1 and attempt > 1 else ""
+        log.info("auto_update[%s date=%s%s] starting ...", slot_label, target_date, attempt_tag)
+        try:
+            proc = subprocess.run(cmd, cwd=str(config.BASE_DIR), capture_output=True, text=True, timeout=180)
+            entry = (
+                f"\n=== {ts} [{slot_label} date={target_date}{attempt_tag}] exit={proc.returncode} ===\n"
+                f"{proc.stdout}{proc.stderr}"
+            )
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(entry)
+            if proc.returncode == 0:
+                log.info("auto_update[%s date=%s] finished OK", slot_label, target_date)
+                return
+            log.warning("auto_update[%s date=%s%s] exited with code %s", slot_label, target_date, attempt_tag, proc.returncode)
+        except Exception as exc:
+            log.error("auto_update[%s date=%s%s] failed: %s", slot_label, target_date, attempt_tag, exc)
+            try:
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with log_path.open("a", encoding="utf-8") as fh:
+                    fh.write(f"\n=== {ts} [{slot_label} date={target_date}{attempt_tag}] exception ===\n{exc}\n")
+            except Exception:
+                pass
+        if attempt < max_attempts:
+            time.sleep(retry_delay)
 
 
 def _cme_pdf_signature() -> tuple:

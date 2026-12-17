@@ -32,9 +32,11 @@ import json
 import re
 import ssl
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 try:
     import certifi  # type: ignore
@@ -75,13 +77,27 @@ FREE_CSVS = {
 CREDIT = "MetalCharts.org"
 
 
-def http_get(url: str, headers: dict | None = None, timeout: int = 25) -> bytes:
+def http_get(url: str, headers: dict | None = None, timeout: int = 25, retries: int = 3) -> bytes:
     h = dict(UA)
     if headers:
         h.update(headers)
-    req = urllib.request.Request(url, headers=h)
-    with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
-        return resp.read()
+    last_exc: Exception | None = None
+    for attempt in range(max(1, retries)):
+        req = urllib.request.Request(url, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code not in {403, 408, 429, 500, 502, 503, 504} or attempt + 1 >= retries:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionResetError, OSError) as exc:
+            last_exc = exc
+            if attempt + 1 >= retries:
+                raise
+        time.sleep(1.5 * (attempt + 1))
+    assert last_exc is not None
+    raise last_exc
 
 
 def http_post(url: str, data: dict, headers: dict | None = None, timeout: int = 25) -> bytes:
@@ -129,26 +145,56 @@ def csv_on_or_before(rows: list[dict], key: str, date: str) -> dict | None:
 
 
 def fetch_chart(symbol: str, rng: str = "10y") -> list[dict]:
-    url = (
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
-        f"?range={rng}&interval=1d"
-    )
-    data = json.loads(http_get(url, timeout=35).decode("utf-8"))["chart"]["result"][0]
+    quoted = urllib.parse.quote(symbol)
+    raw = None
+    last_exc: Exception | None = None
+    for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
+        url = f"https://{host}/v8/finance/chart/{quoted}?range={rng}&interval=1d"
+        try:
+            raw = http_get(url, timeout=35, retries=2)
+            break
+        except Exception as exc:
+            last_exc = exc
+            continue
+    if raw is None:
+        assert last_exc is not None
+        raise last_exc
+    data = json.loads(raw.decode("utf-8"))["chart"]["result"][0]
+    meta = data.get("meta") or {}
+    tz_name = meta.get("exchangeTimezoneName") or "America/New_York"
+    try:
+        tz: dt.tzinfo = ZoneInfo(tz_name)
+    except Exception:
+        tz = dt.timezone.utc
+    rmp = meta.get("regularMarketPrice")
+    rmt = meta.get("regularMarketTime")
+    rmt_day = dt.datetime.fromtimestamp(rmt, tz).strftime("%Y-%m-%d") if rmt else None
+
     ts = data["timestamp"]
     q = data["indicators"]["quote"][0]
-    out = []
+    highs = q.get("high") or []
+    lows = q.get("low") or []
+    by_date: dict[str, dict] = {}
     for i, t in enumerate(ts):
+        day = dt.datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d")
         c = q["close"][i]
         if c is None:
-            continue
-        day = dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d")
-        out.append({
+            # Yahoo 偶发延迟未回填当日 bar close 时，若 meta.regularMarketTime 属同一交易日则回退使用
+            if rmp is not None and rmt_day == day:
+                c = float(rmp)
+            else:
+                continue
+        else:
+            c = float(c)
+        hi = float(highs[i]) if i < len(highs) and highs[i] is not None else c
+        lo = float(lows[i]) if i < len(lows) and lows[i] is not None else c
+        by_date[day] = {
             "date": day,
-            "close": float(c),
-            "high": float(q["high"][i]) if q.get("high") and q["high"][i] else float(c),
-            "low": float(q["low"][i]) if q.get("low") and q["low"][i] else float(c),
-        })
-    return out
+            "close": c,
+            "high": hi,
+            "low": lo,
+        }
+    return [by_date[d] for d in sorted(by_date)]
 
 
 def fetch_sge_daily(report_date: str) -> dict | None:
